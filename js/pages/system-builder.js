@@ -227,7 +227,7 @@ function sendToTray(it) {
   organAt[it.slug] = null;
   it.mesh.visible = false;
   it.mesh.position.copy(it.mesh.userData.home);
-  it.mesh.scale.setScalar(1);
+  it.mesh.scale.copy(it.mesh.userData.homeScale);
 }
 
 /** Drop organ `it` on the spot `slotSlug`. Spots that share one place (a cluster) are interchangeable. */
@@ -244,7 +244,7 @@ function place(it, slotSlug) {
   organAt[it.slug] = target;
   it.mesh.visible = true;
   it.mesh.position.copy(items.get(target).mesh.userData.home);
-  it.mesh.scale.setScalar(1);
+  it.mesh.scale.copy(it.mesh.userData.homeScale);
   sfx.place();
   if (!startTime) startTimer();
 }

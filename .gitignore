@@ -7,3 +7,8 @@ models/*.glb
 
 # Full-size original pictures (the site uses the small web copies in assets/img/)
 assets/img/originals/
+
+# production build output (npm run build)
+dist/
+# untouched 3D models kept on this computer (npm run models compresses them into models/)
+models/originals/

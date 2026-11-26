@@ -231,7 +231,7 @@ export function renderTopbar(profile) {
   }).join('');
   const initial = (profile?.display_name || '?').trim().charAt(0).toUpperCase();
   const header = el('header', { class: 'topbar' }, el('div', { class: 'topbar-inner', html: `
-    <a class="brand" href="${rootUrl(role === 'teacher' ? 'teacher/dashboard.html' : 'student/dashboard.html')}"><img class="brand-logo" src="${rootUrl('assets/img/sobo-logo.png')}" alt="">SOBO</a>
+    <a class="brand" href="${rootUrl(role === 'teacher' ? 'teacher/dashboard.html' : 'student/dashboard.html')}"><img class="brand-logo" src="${rootUrl('assets/img/sobo-logo.webp')}" alt="">SOBO</a>
     <button class="icon-btn menu-btn" aria-label="Menu" id="menu-btn">☰</button>
     <nav class="nav" id="main-nav">${links}</nav>
     <div class="spacer"></div>
@@ -240,13 +240,13 @@ export function renderTopbar(profile) {
     <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙️</button>
     <a class="user-chip ${location.pathname.endsWith('profile.html') ? 'active' : ''}" href="${rootUrl('profile.html')}" title="My profile">
       <span class="avatar">${esc(initial)}</span><span class="name">${esc(profile?.display_name || '')}</span></a>` }));
-  document.body.prepend(header);
+  placeHeader(header);
   $('#menu-btn').onclick = () => $('#main-nav').classList.toggle('open');
   $('#settings-btn').onclick = openSettings;
   mountGuide($('#guide-slot'), role);
   if (!document.querySelector('.footer')) {
     document.body.append(el('footer', { class: 'footer', html:
-      `SOBO · <a href="${rootUrl('credits.html')}">Credits &amp; privacy</a> · 3D models adapted from Z-Anatomy (CC BY-SA 4.0)` }));
+      `SOBO · <a href="${rootUrl('privacy.html')}">Privacy</a> · <a href="${rootUrl('credits.html')}">Credits</a> · 3D models adapted from Z-Anatomy (CC BY-SA 4.0)` }));
   }
 }
 
@@ -257,16 +257,16 @@ export function renderTopbar(profile) {
 export function renderPublicBar(active = '') {
   const tabs = [['index.html', 'home', '🏠 Home'], ['about.html', 'about', 'ℹ️ About'], ['credits.html', 'credits', '📜 Credits']];
   const header = el('header', { class: 'topbar public-bar' }, el('div', { class: 'topbar-inner', html: `
-    <a class="brand" href="${rootUrl('index.html')}"><img class="brand-logo" src="${rootUrl('assets/img/sobo-logo.png')}" alt="">SOBO</a>
+    <a class="brand" href="${rootUrl('index.html')}"><img class="brand-logo" src="${rootUrl('assets/img/sobo-logo.webp')}" alt="">SOBO</a>
     <button class="icon-btn menu-btn" aria-label="Menu" id="menu-btn">☰</button>
     <nav class="nav" id="main-nav">${tabs.map(([href, key, label]) =>
       `<a class="${key === active ? 'active' : ''}" href="${rootUrl(href)}" ${key === active ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
       <a class="nav-login" href="${rootUrl('login.html')}">🔑 Log in</a></nav>
     <div class="spacer"></div>
     <span class="guide-slot" id="guide-slot"></span>
-    <img class="partner-logo" src="${rootUrl('assets/img/sona-star-logo.png')}" alt="Sona Star Innovation" title="Sona Star Innovation">
+    <img class="partner-logo" src="${rootUrl('assets/img/sona-star-logo.webp')}" alt="Sona Star Innovation" title="Sona Star Innovation">
     <a class="btn small login-btn" href="${rootUrl('login.html')}">🔑 Log in</a>` }));
-  document.body.prepend(header);
+  placeHeader(header);
   $('#menu-btn').onclick = () => $('#main-nav').classList.toggle('open');
   mountGuide($('#guide-slot'), 'public');
 }
@@ -339,4 +339,10 @@ export function fullscreenToggle(target, button, { onChange } = {}) {
   button.addEventListener('click', toggle);
   sync();
   return { toggle, isOn };
+}
+
+/** Put the top bar first on the page, just after the "Skip to content" link. */
+function placeHeader(header) {
+  const skip = document.querySelector('.skip-link');
+  if (skip) skip.after(header); else document.body.prepend(header);
 }

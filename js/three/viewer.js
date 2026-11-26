@@ -1,19 +1,21 @@
 // Reusable three.js viewer used by Learn Mode, the games and the 3D test questions.
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MODELS_BASE_URL } from '../config.js';
+// three.js is bundled locally (js/vendor/three.js, built by `npm run vendor`).
+import * as THREE from '../vendor/three.js';
+import { OrbitControls, GLTFLoader, MeshoptDecoder } from '../vendor/three.js';
+import { MODELS_BASE_URL, MODELS_VERSION } from '../config.js';
 import { rootUrl } from '../supabase.js';
 import { getSettings } from '../ui.js';
 
 export { THREE };
 
-const loader = new GLTFLoader();
+// Models compressed with `npm run models` use Meshopt; uncompressed models still load as before.
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const gltfCache = new Map();
 
 export function modelUrl(system, level) {
   const path = `models/${system}-${level}.glb`;
-  return MODELS_BASE_URL ? MODELS_BASE_URL + path : rootUrl(path);
+  const url = MODELS_BASE_URL ? MODELS_BASE_URL + path : rootUrl(path);
+  return MODELS_VERSION ? `${url}?v=${encodeURIComponent(MODELS_VERSION)}` : url;
 }
 
 /** Load a system GLB (cached). Returns a fresh clone each time with its own materials. */
@@ -36,6 +38,7 @@ export async function loadSystemScene(system, level, onProgress) {
       obj.material = obj.material.clone();
       obj.userData.baseColor = obj.material.color.clone();
       obj.userData.home = obj.position.clone();
+      obj.userData.homeScale = obj.scale.clone();   // not always 1: compressed (quantized) models keep a scale here
       obj.userData.slug = slug;
       organs.set(slug, obj);
     }

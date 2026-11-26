@@ -58,16 +58,48 @@ export async function requireRole(roles, { topbar = true } = {}) {
   }
   if (!profile) { await logout(); throw new Error('no profile'); }
   const role = profile.role === 'admin' ? 'teacher' : profile.role;
+  if (role === 'teacher' && profile.approved === false) {
+    showPendingApproval(profile);
+    return new Promise(() => {});   // nothing else to show until approved
+  }
   if (!roles.includes(role)) {
     location.replace(dashboardFor(role));
     return new Promise(() => {});   // page is navigating away
   }
   if (role === 'student') {
-    const { data } = await supabase.rpc('touch_activity');   // daily streak
-    if (data) profile = cachedProfile = data;
+    const touched = await touchActivityOncePerDay(profile.id);   // daily streak
+    if (touched) profile = cachedProfile = touched;
   }
   if (topbar) renderTopbar(profile);
   return profile;
+}
+
+/** Update the streak at most once per day per browser tab session (not on every page load). */
+async function touchActivityOncePerDay(userId) {
+  let tz = 'Asia/Kolkata';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch { /* keep default */ }
+  const key = `bq-touch-${userId}-${new Date().toLocaleDateString('en-CA')}`;
+  try { if (sessionStorage.getItem(key)) return null; } catch { /* storage blocked: just call */ }
+  const { data, error } = await supabase.rpc('touch_activity', { p_tz: tz });
+  if (error) { console.warn('touch_activity:', error.message); return null; }
+  try { sessionStorage.setItem(key, '1'); } catch { /* ignore */ }
+  return data;
+}
+
+function showPendingApproval(profile) {
+  document.body.innerHTML = '';
+  const main = document.createElement('main');
+  main.className = 'container';
+  main.innerHTML = `<div class="card center" style="max-width:560px;margin:60px auto;padding:32px">
+    <div style="font-size:3em">⏳</div>
+    <h1>Waiting for approval</h1>
+    <p>Thanks for signing up, <strong></strong>. To keep students safe, every new teacher account is checked
+      by the SOBO team before it can create classes.</p>
+    <p class="muted">You'll be able to use SOBO as soon as your account is approved. Please contact your school's SOBO administrator if this takes long.</p>
+    <button class="btn ghost" type="button" id="pending-logout">Log out</button></div>`;
+  main.querySelector('strong').textContent = profile.display_name || 'teacher';
+  document.body.append(main);
+  main.querySelector('#pending-logout').addEventListener('click', logout);
 }
 
 export async function logout() {
@@ -96,33 +128,23 @@ export async function signUpTeacher(displayName, email, password) {
 }
 
 /**
- * A student joins with a class code. Uses the manage-students Edge Function (no email needed).
- * If the function isn't deployed, falls back to normal sign-up (needs "Confirm email" OFF in Supabase).
+ * A student joins with a class code. Only the manage-students Edge Function can create student accounts
+ * (migration 005 refuses any other student sign-up).
  */
-export async function joinWithClassCode({ classCode, username, displayName, password }) {
+export async function joinWithClassCode({ classCode, username, displayName, password, guardianConsent, captchaToken = null }) {
   const body = { action: 'join', class_code: classCode.trim().toUpperCase(), username: username.trim().toLowerCase(),
-    display_name: displayName.trim(), password };
+    display_name: displayName.trim(), password, guardian_consent: guardianConsent === true, captcha_token: captchaToken };
   const { data, error } = await supabase.functions.invoke('manage-students', { body });
-  if (!error && data?.ok) {
-    await signInStudent(username, password);
-    return;
-  }
-  const notDeployed = error && (error.name === 'FunctionsFetchError' || error.context?.status === 404);
-  if (error && !notDeployed) {
+  if (error) {
+    if (error.name === 'FunctionsFetchError' || error.context?.status === 404) {
+      throw new Error('Joining a class is not available right now. Ask your teacher for a username and password.');
+    }
     let msg = error.message;
     try { msg = (await error.context.json()).error || msg; } catch { /* keep message */ }
     throw new Error(msg);
   }
-  if (data && !data.ok) throw new Error(data.error || 'Could not join the class');
-  // fallback: direct sign-up
-  const { data: su, error: e2 } = await supabase.auth.signUp({
-    email: studentEmail(username), password,
-    options: { data: { role: 'student', username: body.username, display_name: body.display_name, class_code: body.class_code } },
-  });
-  if (e2) throw e2;
-  if (!su.session) {
-    throw new Error('Account created, but Supabase needs email confirmation turned off for students (or deploy the manage-students function). Ask your teacher.');
-  }
+  if (!data?.ok) throw new Error(data?.error || 'Could not join the class');
+  await signInStudent(username, password);
 }
 
 export { supabase };

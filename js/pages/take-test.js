@@ -100,16 +100,34 @@ async function renderQuestion() {
     });
   } else if (q.type === 'click_organ') {
     ui.innerHTML = `<p class="muted small">Spin the model and click the right part. You can change your answer.</p>
-      <div class="viewer mini-viewer" id="mv"></div><p style="margin-top:10px">Your answer: <strong id="picked">—</strong></p>`;
+      <div class="viewer mini-viewer" id="mv"></div><p style="margin-top:10px">Your answer: <strong id="picked" aria-live="polite">—</strong></p>
+      <details class="no-3d" style="margin-top:8px"><summary>Can't use the 3D model? Choose from a list instead</summary>
+        <div class="field" style="margin-top:8px"><label for="pick-list">Body part</label><select id="pick-list"><option value="">Choose…</option></select></div>
+      </details>`;
     const labels = await labelsFor(q.system, q.level);
     if (stale()) return;
+    const list = $('#pick-list');
+    for (const [slug, label] of Object.entries(labels).sort((a, b) => a[1].localeCompare(b[1]))) {
+      list.append(new Option(label, slug, false, answers[q.id] === slug));
+    }
+    let mv = null;
+    const show = (slug) => {
+      $('#picked').textContent = slug ? labels[slug] || slug : '—';
+      list.value = slug || '';
+      if (slug && mv) mv.select(slug);
+    };
+    list.onchange = () => { if (list.value) { set(list.value); show(list.value); } };
+    show(answers[q.id]);
     const v = viewer = new AnatomyViewer($('#mv'));
     const ld = loadingOverlay($('#mv'));
-    try { await v.loadSystem(q.system, q.level); ld.done(); } catch (e) { if (!stale()) ld.error(e.message); return; }
+    try { await v.loadSystem(q.system, q.level); ld.done(); } catch (e) {
+      if (!stale()) { ld.error(e.message); $('.no-3d', ui).open = true; }
+      return;
+    }
     if (stale()) return;
+    mv = viewer;
     viewer.frame(null, { duration: 0 });
     viewer.setXray(0.35);
-    const show = (slug) => { $('#picked').textContent = slug ? labels[slug] || slug : '—'; if (slug) viewer.select(slug); };
     show(answers[q.id]);
     viewer.onTap((mesh) => { if (mesh) { set(mesh.userData.slug); show(mesh.userData.slug); } });
   } else if (q.type === 'label_match') {

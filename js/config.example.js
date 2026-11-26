@@ -14,3 +14,13 @@ export const STUDENT_EMAIL_DOMAIN = 'students.bodyquest.app';
 // To use Supabase Storage instead, upload the files to a public bucket called "models" and set:
 // export const MODELS_BASE_URL = 'https://YOUR-PROJECT-REF.supabase.co/storage/v1/object/public/';
 export const MODELS_BASE_URL = '';
+
+// Optional: Cloudflare Turnstile site key for the "Join a class" form ('' = no CAPTCHA).
+// Set the matching TURNSTILE_SECRET on the manage-students Edge Function.
+export const TURNSTILE_SITE_KEY = '';
+
+// Who parents and schools can contact about privacy (shown on privacy.html). '' = "contact your school".
+export const PRIVACY_CONTACT_EMAIL = '';
+
+// Bump this after uploading new model files, so browsers fetch the new ones instead of their cached copy.
+export const MODELS_VERSION = '2';

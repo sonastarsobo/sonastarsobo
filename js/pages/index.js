@@ -33,8 +33,9 @@ app.innerHTML = `
       </div>
     </div>
     <div class="home-art">
-      <!-- hero picture: assets/img/anatomy.jpg (full-size original in assets/img/originals/) -->
-      <img src="${rootUrl('assets/img/anatomy.jpg')}" alt="Two students exploring a model of the human body in a classroom" width="1400" height="962">
+      <!-- hero picture: made by "npm run images" from the full-size original in assets/img/originals/ -->
+      <img src="${rootUrl('assets/img/anatomy-1400.webp')}" srcset="${rootUrl('assets/img/anatomy-800.webp')} 800w, ${rootUrl('assets/img/anatomy-1400.webp')} 1400w"
+        sizes="(max-width: 900px) 100vw, 50vw" alt="Two students exploring a model of the human body in a classroom" width="1400" height="962" fetchpriority="high">
     </div>
   </section>
 
@@ -50,5 +51,5 @@ app.innerHTML = `
     <p class="muted">Explorer (grade 4), Investigator (grades 5–6) and Expert (grade 7) — the 3D models and questions get more detailed as you grow.</p>
     <div class="chips">${SYSTEM_ORDER.map((s) => `<span class="chip">${SYSTEMS[s].icon} ${SYSTEMS[s].name}</span>`).join('')}</div>
   </section>
-  <footer class="footer"><a href="${rootUrl('credits.html')}">Credits &amp; privacy</a> · 3D models adapted from Z-Anatomy (CC BY-SA 4.0)</footer>
+  <footer class="footer"><a href="${rootUrl('privacy.html')}">Privacy</a> · <a href="${rootUrl('credits.html')}">Credits</a> · 3D models adapted from Z-Anatomy (CC BY-SA 4.0)</footer>
 `;

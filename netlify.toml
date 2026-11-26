@@ -1,0 +1,7 @@
+# Netlify: builds the site and publishes dist/. Security + caching headers come from dist/_headers (made by the build).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

@@ -34,40 +34,31 @@ export async function getLearnProgress(studentId = null) {
   return must(await supabase.from('learn_progress').select('*').eq('student_id', id));
 }
 
+// Progress is written only through server functions that check it (migration 005),
+// so scores and XP can't be edited from the browser.
 export async function recordView(system, slug, level) {
-  const id = await uid();
-  const existing = must(await supabase.from('learn_progress').select('views,learned').eq('student_id', id)
-    .eq('system', system).eq('slug', slug).maybeSingle());
-  if (existing) {
-    return must(await supabase.from('learn_progress').update({ views: existing.views + 1 })
-      .eq('student_id', id).eq('system', system).eq('slug', slug));
-  }
-  return must(await supabase.from('learn_progress').insert({ system, slug, level, learned: false }));
+  return must(await supabase.rpc('record_view', { p_system: system, p_slug: slug, p_level: level }));
 }
 
 export async function markLearned(system, slug, level) {
-  return must(await supabase.from('learn_progress')
-    .upsert({ student_id: await uid(), system, slug, level, learned: true }, { onConflict: 'student_id,system,slug' }));
+  return must(await supabase.rpc('mark_learned', { p_system: system, p_slug: slug, p_level: level }));
 }
 
 export async function saveQuickCheck(system, level, score, total) {
-  return must(await supabase.from('quick_checks').insert({ system, level, score, total }));
+  return must(await supabase.rpc('save_quick_check', { p_system: system, p_level: level, p_score: score, p_total: total }));
 }
 
 // ---------------------------------------------------------------- games
 export async function startGameSession(game, system, level) {
-  return must(await supabase.from('game_sessions').insert({ game, system, level }).select('id').single()).id;
+  return must(await supabase.rpc('start_game', { p_game: game, p_system: system, p_level: level }));
 }
 
+/** fields: { score, wave_reached?, stars?, attempts?, duration_ms?, difficulty? } — the server caps the score. */
 export async function endGameSession(id, fields) {
-  const row = { ...fields, ended_at: new Date().toISOString() };
-  let res = await supabase.from('game_sessions').update(row).eq('id', id);
-  // database not yet upgraded with migration 002 (no "difficulty" column): save everything else
-  if (res.error && 'difficulty' in row && /difficulty/i.test(res.error.message || '')) {
-    delete row.difficulty;
-    res = await supabase.from('game_sessions').update(row).eq('id', id);
-  }
-  return must(res);
+  return must(await supabase.rpc('end_game', {
+    p_session: id, p_score: fields.score ?? 0, p_wave_reached: fields.wave_reached ?? null, p_stars: fields.stars ?? null,
+    p_attempts: fields.attempts ?? null, p_duration_ms: fields.duration_ms ?? null, p_difficulty: fields.difficulty ?? null,
+  }));
 }
 
 /**
@@ -83,9 +74,10 @@ export async function getBlasterLeaderboard({ system = null, difficulty = null, 
   return { rows: data || [], available: true };
 }
 
-export async function insertGameEvents(rows) {
+/** rows: [{ slug, prompt_type, correct, response_ms }] for one session (at most 50 per call). */
+export async function insertGameEvents(sessionId, rows) {
   if (!rows.length) return;
-  return must(await supabase.from('game_events').insert(rows));
+  return must(await supabase.rpc('log_game_events', { p_session: sessionId, p_events: rows }));
 }
 
 export async function getGameSessions(studentId = null, limit = 50) {
@@ -183,14 +175,6 @@ export async function addQuestion(q) {
     p_system: q.system, p_level: q.level, p_type: q.type, p_prompt: q.prompt, p_options: q.options,
     p_answer: q.answer, p_explanation: q.explanation, p_slug: q.slug || null,
   }));
-}
-
-/** Saved logins (username + SOBO-made password) for students the teacher teaches. Empty if migration 004 isn't run. */
-export async function getStudentCredentials(studentIds) {
-  if (!studentIds.length) return [];
-  const { data, error } = await supabase.from('student_credentials').select('student_id,username,password,updated_at').in('student_id', studentIds);
-  if (error) { console.warn('student_credentials:', error.message); return []; }
-  return data;
 }
 
 export async function getStudentProfile(id) {

@@ -23,12 +23,12 @@ document.getElementById('app').innerHTML = `
   <section class="card">
     <h2>Privacy (for students, parents and teachers)</h2>
     <ul>
-      <li>Students don't need an email address. They only give a first name, a username and a password.</li>
+      <li>Students don't need an email address. They use a first name, a username and a password.</li>
       <li>We store learning progress, game scores and test answers so students and their teachers can see progress.</li>
-      <li>A student's data is only visible to that student and the teachers of their classes.</li>
-      <li>There is no chat, no public profile and no advertising.</li>
-      <li>Accessibility settings are stored only on this device.</li>
-      <li>To delete an account and its data, ask your teacher or school administrator.</li>
+      <li>Progress is visible only to the student and the teachers of their classes. Classmates see first names and best Organ Blaster scores on the class leaderboard.</li>
+      <li>There is no chat, no public profile, no advertising and no tracking.</li>
+      <li>To delete an account and all its data, ask your teacher.</li>
     </ul>
+    <p><a class="btn ghost small" href="${rootUrl('privacy.html')}">Read the full privacy notice →</a></p>
   </section>
 </div>`;

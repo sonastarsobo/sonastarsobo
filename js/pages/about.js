@@ -35,8 +35,8 @@ document.getElementById('app').innerHTML = `
 <article class="about-article">
   <header class="about-head">
     <div class="about-logos">
-      <img src="${rootUrl('assets/img/sobo-logo.png')}" alt="SOBO logo">
-      <img src="${rootUrl('assets/img/sona-star-logo.png')}" alt="Sona Star Innovation logo">
+      <img src="${rootUrl('assets/img/sobo-logo.webp')}" alt="SOBO logo">
+      <img src="${rootUrl('assets/img/sona-star-logo.webp')}" alt="Sona Star Innovation logo">
     </div>
     <p class="about-kicker">About SOBO</p>
     <h1>Discover. Explore. Understand.</h1>
@@ -122,5 +122,5 @@ document.getElementById('app').innerHTML = `
     ${profile ? '' : `<a class="btn big ghost" href="${rootUrl('index.html')}">🏠 Home</a>`}
   </div>
 </article>
-${profile ? '' : `<footer class="footer"><a href="${rootUrl('credits.html')}">Credits &amp; privacy</a> · 3D models adapted from Z-Anatomy (CC BY-SA 4.0)</footer>`}
+${profile ? '' : `<footer class="footer"><a href="${rootUrl('privacy.html')}">Privacy</a> · <a href="${rootUrl('credits.html')}">Credits</a> · 3D models adapted from Z-Anatomy (CC BY-SA 4.0)</footer>`}
 `;

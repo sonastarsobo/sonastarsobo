@@ -1,5 +1,5 @@
 // One class: students & progress, insights (weak spots), assignments, tests, settings.
-import { requireRole, usernameKey } from '../auth.js';
+import { requireRole } from '../auth.js';
 import * as api from '../api.js';
 import { rootUrl } from '../supabase.js';
 import { SYSTEMS, SYSTEM_ORDER, PATHWAYS } from '../data/pathways.js';
@@ -40,16 +40,14 @@ function shell() {
 }
 
 // ------------------------------------------------------------------ students
-let creds = new Map();
 async function students() {
   const rows = await api.classOverview(classId);
-  creds = new Map((await api.getStudentCredentials(rows.map((r) => r.student_id))).map((c) => [c.student_id, c]));
   const pane = $('#pane');
   pane.innerHTML = `
   <div class="card">
     <div class="row between" style="margin-bottom:10px">
       <div><h2 style="margin:0">${rows.length} student${rows.length === 1 ? '' : 's'}</h2>
-        ${rows.length ? '<div class="small muted">Click a student\'s name to see their username and password.</div>' : ''}</div>
+        ${rows.length ? '<div class="small muted">Click a student\'s name to see their username or make a new password.</div>' : ''}</div>
       <div class="row"><button class="btn secondary" id="add-students">＋ Add students</button><button class="btn ghost" id="csv">⬇ Export CSV</button></div>
     </div>
     ${rows.length ? `<div class="table-wrap"><table class="table"><thead><tr>
@@ -64,7 +62,8 @@ async function students() {
         <td><div class="actions-cell">
           <a class="btn small" href="${rootUrl(`teacher/student.html?id=${r.student_id}&class=${classId}`)}">Report</a>
           <button class="btn ghost small" data-reset="${r.student_id}" data-name="${esc(r.display_name)}" title="Reset password">🔑</button>
-          <button class="btn ghost small" data-remove="${r.student_id}" data-name="${esc(r.display_name)}" title="Remove from class">✕</button></div></td></tr>`;
+          <button class="btn ghost small" data-remove="${r.student_id}" data-name="${esc(r.display_name)}" title="Remove from class">✕</button>
+          <button class="btn ghost small" data-delete="${r.student_id}" data-name="${esc(r.display_name)}" title="Delete account and all data">🗑</button></div></td></tr>`;
       }).join('')}</tbody></table></div>`
     : `<p class="muted">No students yet. Share the class code <strong>${esc(cls.join_code)}</strong> or click “Add students”.</p>`}
   </div>`;
@@ -79,57 +78,43 @@ async function students() {
     if (!(await confirmDialog('Remove student?', `Remove ${b.dataset.name} from ${cls.name}? Their progress is kept.`, 'Remove', true))) return;
     try { await api.removeStudent(classId, b.dataset.remove); toast('Removed'); students(); } catch (e) { errorToast(e); }
   });
+  pane.querySelectorAll('[data-delete]').forEach((b) => b.onclick = () => deleteStudent(b.dataset.delete, b.dataset.name));
+}
+
+async function deleteStudent(studentId, name) {
+  if (!(await confirmDialog('Delete account and all data?',
+    `This permanently deletes ${name}'s account and everything saved for them: learning progress, games, test answers and badges. It can't be undone.`,
+    'Delete forever', true))) return;
+  try {
+    await api.manageStudents({ action: 'delete_student', student_id: studentId });
+    toast('Account and data deleted', 'success');
+    students();
+  } catch (e) { errorToast(e); }
 }
 
 async function addStudents() {
-  const body = el('div', { html: `<p class="muted">Type one student per line. <strong>The name you type becomes their username exactly</strong>
-      (capital letters and spaces included), and each student gets a short password like <code>tiger-42</code>.</p>
-    <textarea id="names" rows="8" placeholder="Aarav K&#10;Meera R&#10;Kabir S"></textarea>
-    <div id="name-warn" aria-live="polite"></div>
-    <p class="help">Two students can't have the same name — add an initial or number (e.g. "Aarav K", "Aarav 2").
+  const body = el('div', { html: `<p class="muted">Type one first name per line (an initial is fine). Each student gets a username
+      made from their first name plus 3 numbers (like <code>aarav417</code>) and a password like <code>tiger-moon-42</code>.</p>
+    <textarea id="names" rows="8" maxlength="2600" placeholder="Aarav K&#10;Meera R&#10;Kabir S"></textarea>
+    <label class="consent-check" style="margin-top:10px"><input type="checkbox" id="school-consent">
+      <span>My school has consent from these students' parents or guardians for them to use SOBO
+        (see the <a href="${rootUrl('privacy.html')}" target="_blank" rel="noopener">privacy notice</a>).</span></label>
+    <p class="help">Passwords are shown <strong>only once</strong>, on the next screen. Print or download them there.
+      If one is lost, make a new password from the Students tab.
       Students can also join on their own: login page → “Join a class” → code <strong>${esc(cls.join_code)}</strong>.</p>` });
-  const box = $('#names', body), warn = $('#name-warn', body);
-  const listNames = () => box.value.split('\n').map((n) => n.trim().replace(/\s+/g, ' ')).filter(Boolean);
-  const key = (n) => usernameKey(n);
-  let lastBad = [];
-  const showWarn = (taken, repeated) => {
-    const before = lastBad.join("|");
-    lastBad = [...new Set([...taken, ...repeated])];
-    warn.innerHTML = lastBad.length ? `<div class="error-msg name-warn">⚠️ <strong>A student with this exact name already exists:</strong>
-      ${lastBad.map((n) => `<span class="pill danger">${esc(n)}</span>`).join(' ')}
-      <div class="small">Change these names (for example add an initial) before creating the accounts.</div></div>` : '';
-    if (lastBad.length && lastBad.join("|") !== before) toast(`⚠️ “${lastBad[0]}” already exists — please use a different name`);
-  };
-  const repeatedIn = (names) => {
-    const seen = new Set(), rep = [];
-    for (const n of names) { if (seen.has(key(n))) rep.push(n); else seen.add(key(n)); }
-    return rep;
-  };
-  let timer = null, checkId = 0;
-  const check = async () => {
-    const names = listNames(), id = ++checkId;
-    if (!names.length) { showWarn([], []); return { taken: [], repeated: [] }; }
-    const repeated = repeatedIn(names);
-    let taken = [];
-    try { taken = (await api.manageStudents({ action: 'check_usernames', names })).taken || []; } catch { /* checked again on create */ }
-    if (id === checkId) showWarn(taken, repeated);
-    return { taken, repeated };
-  };
-  box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(check, 700); });
+  const box = $('#names', body);
+  const listNames = () => box.value.split('\n').map((n) => n.trim().replace(/\s+/g, ' ').slice(0, 40)).filter(Boolean);
   await modal({ title: '➕ Add students', body, actions: [{ label: 'Cancel', class: 'ghost' }, { label: 'Create accounts', onClick: async () => {
     const names = listNames();
     if (!names.length) { toast('Add at least one name'); return false; }
     if (names.length > 60) { toast('Up to 60 at a time, please'); return false; }
-    const { taken, repeated } = await check();
-    if (taken.length || repeated.length) return false;
+    if (!$('#school-consent', body).checked) { toast('Please confirm consent first'); return false; }
     try {
-      const res = await api.manageStudents({ action: 'bulk_create', class_id: classId, students: names.map((n) => ({ display_name: n })) });
+      const res = await api.manageStudents({ action: 'bulk_create', class_id: classId, school_consent: true,
+        students: names.map((n) => ({ display_name: n })) });
       showCards(res.created, res.failed);
       students();
-    } catch (e) {
-      if (e.taken?.length || e.repeated?.length) { showWarn(e.taken || [], e.repeated || []); return false; }
-      errorToast(e); return false;
-    }
+    } catch (e) { errorToast(e); return false; }
   } }] });
 }
 
@@ -137,7 +122,8 @@ function showCards(created, failed = []) {
   const loginUrl = rootUrl('login.html');
   const body = el('div', { html: `
     ${failed.length ? `<div class="error-msg">Could not create: ${failed.map((f) => esc(`${f.display_name} (${f.error})`)).join(', ')}</div>` : ''}
-    <p class="success-msg">Accounts created! You can see each login again any time by clicking the student's name in the Students tab.</p>
+    <p class="success-msg">Accounts created! <strong>These passwords are shown only now</strong> — print the cards or download the CSV before closing.
+      Keep printed cards somewhere safe.</p>
     <div id="cards" class="grid cols-2">${created.map((s) => `<div class="login-card">
       <strong style="font-size:1.2em">🫀 SOBO</strong><div>${esc(s.display_name)} · ${esc(cls.name)}</div>
       <div style="margin-top:8px">Username: <strong>${esc(s.username)}</strong></div><div>Password: <strong>${esc(s.password)}</strong></div>
@@ -148,12 +134,24 @@ function showCards(created, failed = []) {
     { label: 'Done', class: 'secondary' }] });
 }
 
+/** Print login cards. The print window has no script of its own (works with a strict Content-Security-Policy). */
 function printCards(html) {
   const w = window.open('', '_blank');
   if (!w) { toast('Allow pop-ups to print'); return; }
-  w.document.write(`<html><head><title>Login cards</title><link rel="stylesheet" href="${rootUrl('css/style.css')}"></head>
-    <body style="padding:20px"><div class="grid cols-2">${html}</div><script>setTimeout(()=>print(),400)<\/script></body></html>`);
-  w.document.close();
+  const doc = w.document;
+  doc.title = 'Login cards';
+  const link = doc.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = rootUrl('css/style.css');
+  doc.head.append(link);
+  doc.body.style.padding = '20px';
+  const grid = doc.createElement('div');
+  grid.className = 'grid cols-2';
+  grid.innerHTML = html;   // built from esc()-escaped values only
+  doc.body.append(grid);
+  const go = () => { w.focus(); w.print(); };
+  link.onload = () => setTimeout(go, 100);
+  link.onerror = go;
 }
 
 function loginCardHtml(name, username, password) {
@@ -165,35 +163,34 @@ function loginCardHtml(name, username, password) {
 
 function showLogin(r) {
   if (!r) return;
-  const c = creds.get(r.student_id);
   const body = el('div', { html: `
     <div class="login-details">
       <div class="ld-row"><span class="ld-label">👤 Username</span><span class="ld-value" id="ld-user">${esc(r.username || '—')}</span>
         <button type="button" class="btn ghost small" data-copy="ld-user">📋 Copy</button></div>
-      <div class="ld-row"><span class="ld-label">🔑 Password</span>
-        ${c ? `<span class="ld-value" id="ld-pass">${esc(c.password)}</span><button type="button" class="btn ghost small" data-copy="ld-pass">📋 Copy</button>`
-          : '<span class="ld-value muted ld-none">Not saved</span>'}</div>
+      <div class="ld-row"><span class="ld-label">🔑 Password</span><span class="ld-value muted ld-none">Not stored</span></div>
     </div>
-    ${c ? `<p class="small muted">Password set ${esc(timeAgo(c.updated_at))}. If the student changed it themselves, use “New password”.</p>`
-      : '<p class="small muted">This student chose their own password (Join a class), or the account was made before passwords were saved. Click “New password” to make one you can see here.</p>'}` });
+    <p class="small muted">For safety, SOBO never keeps passwords. If ${esc(r.display_name)} forgot theirs, click “New password”:
+      you'll see the new one once, and can print a card.</p>` });
   body.querySelectorAll('[data-copy]').forEach((btn) => btn.onclick = () => {
     const text = $(`#${btn.dataset.copy}`, body).textContent;
     navigator.clipboard?.writeText(text).then(() => toast('Copied!', 'success'), () => toast(text));
   });
-  const actions = [
+  modal({ title: `🔐 ${r.display_name}'s login`, body, actions: [
     { label: '🔄 New password', class: 'ghost', onClick: () => { resetPassword(r.student_id, r.display_name); } },
     { label: '📊 Report', class: 'ghost', onClick: () => { location.href = rootUrl(`teacher/student.html?id=${r.student_id}&class=${classId}`); } },
-  ];
-  if (c) actions.push({ label: '🖨 Print card', class: 'ghost', onClick: () => { printCards(loginCardHtml(r.display_name, r.username, c.password)); return false; } });
-  actions.push({ label: 'Done', class: 'secondary' });
-  modal({ title: `🔐 ${r.display_name}'s login`, body, actions });
+    { label: 'Done', class: 'secondary' }] });
 }
 
 async function resetPassword(studentId, name) {
-  if (!(await confirmDialog('Reset password?', `Create a new password for ${name}?`, 'Reset'))) return;
+  if (!(await confirmDialog('Reset password?', `Create a new password for ${name}? Their old password will stop working.`, 'Reset'))) return;
   try {
     const res = await api.manageStudents({ action: 'reset_password', student_id: studentId });
-    modal({ title: `New password for ${name}`, body: `<p>Username: <strong>${esc(res.username)}</strong></p><p>New password: <strong style="font-size:1.3em">${esc(res.password)}</strong></p><p class="small muted">Saved — you can see it again by clicking the student's name.</p>` });
+    modal({ title: `New password for ${name}`,
+      body: `<p>Username: <strong>${esc(res.username)}</strong></p><p>New password: <strong style="font-size:1.3em">${esc(res.password)}</strong></p>
+        <p class="small muted">This password is shown only now. Write it down or print a card.</p>`,
+      actions: [
+        { label: '🖨 Print card', class: 'ghost', onClick: () => { printCards(loginCardHtml(name, res.username, res.password)); return false; } },
+        { label: 'Done', class: 'secondary' }] });
     if (tab === 'students') students();
   } catch (e) { errorToast(e); }
 }
